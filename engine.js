@@ -1,6 +1,7 @@
 // Offshape geometry engine. No DOM here, so it can be tested in Node.
 // Z-up, millimetres. Features rebuild in order: each Extrude adds or cuts a solid,
-// each Pattern repeats an earlier Extrude at a spacing.
+// each Pattern repeats an earlier Extrude or shape at a spacing. A shape (cube, sphere, cylinder,
+// cone, pyramid, torus) is sized, rotated and placed directly.
 import * as THREE from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { Brush, Evaluator, ADDITION, SUBTRACTION } from 'three-bvh-csg';
@@ -25,9 +26,11 @@ const SEGMENTS = 64;
 // Safe expression evaluator: numbers, + - * / % ^, parentheses, variable names
 // and a short list of math functions. Anything else is rejected.
 export function evalExpr(expr, scope) {
-  const s = String(expr ?? '').trim();
+  let s = String(expr ?? '').trim();
   if (s === '') throw new Error('empty value');
   if (s.length > 200) throw new Error('expression too long');
+  // Unit suffixes, only directly after a number: 0.25in, 6mm. The engine works in mm.
+  s = s.replace(/(?<![\w.])(\d+\.?\d*|\.\d+)\s*(in|mm)(?!\w)/g, (m, n, u) => (u === 'in' ? `(${n}*25.4)` : `(${n})`));
   if (!/^[A-Za-z0-9_\s.+\-*\/%(),^]*$/.test(s)) throw new Error('invalid character');
   if (/\.\s*[A-Za-z_]/.test(s)) throw new Error('invalid use of "."');
   const allowed = new Set([...Object.keys(scope), ...MATH_NAMES]);
@@ -52,7 +55,7 @@ export function computeVariables(vars) {
   (vars || []).forEach((v, i) => {
     try {
       if (!/^[A-Za-z_]\w*$/.test(v.name || '')) throw new Error('name must be letters, digits, underscore');
-      if (MATH_NAMES.includes(v.name)) throw new Error('reserved name');
+      if (MATH_NAMES.includes(v.name) || v.name === 'in' || v.name === 'mm') throw new Error('reserved name');
       if (v.name in scope) throw new Error('duplicate name');
       scope[v.name] = evalExpr(v.expr, scope);
     } catch (e) {
@@ -149,6 +152,79 @@ export function makeToolGeometry(f, scope) {
   return g;
 }
 
+// ---------- primitives ----------
+// A primitive is sized by a bounding box (sx, sy, sz), rotated about its own centre by
+// (rx, ry, rz) degrees, then centred at (px, py, pz). All in mm.
+export const PRIMITIVES = ['cube', 'sphere', 'cylinder', 'cone', 'pyramid', 'torus'];
+export const PRIMITIVE_LABELS = { cube: 'Cube', sphere: 'Sphere', cylinder: 'Cylinder', cone: 'Cone', pyramid: 'Pyramid', torus: 'Torus' };
+export const MIN_SIZE = 0.5; // mm, the smallest size on any shape (Scoop Koan uses 1/16 in)
+
+function fitBox(g, sx, sy, sz) {
+  g.computeBoundingBox();
+  const b = g.boundingBox;
+  const c = b.getCenter(new THREE.Vector3());
+  const s = b.getSize(new THREE.Vector3());
+  g.translate(-c.x, -c.y, -c.z);
+  g.scale(sx / s.x, sy / s.y, sz / s.z);
+}
+
+export function makePrimitiveGeometry(f, scope) {
+  const num = (k) => evalExpr(f[k], scope);
+  const opt = (k) => (f[k] !== undefined && String(f[k]).trim() !== '' ? num(k) : 0);
+  const sx = num('sx'), sy = num('sy'), sz = num('sz');
+  if (!(sx >= MIN_SIZE && sy >= MIN_SIZE && sz >= MIN_SIZE)) throw new Error(`every size must be at least ${MIN_SIZE} mm`);
+  let g;
+  switch (f.shape) {
+    case 'cube': g = new THREE.BoxGeometry(1, 1, 1); break;
+    case 'sphere': g = new THREE.SphereGeometry(0.5, 48, 32); g.rotateX(Math.PI / 2); break;
+    case 'cylinder': g = new THREE.CylinderGeometry(0.5, 0.5, 1, SEGMENTS, 1); g.rotateX(Math.PI / 2); break;
+    case 'cone': g = new THREE.ConeGeometry(0.5, 1, SEGMENTS, 1); g.rotateX(Math.PI / 2); break;
+    case 'pyramid': {
+      const n = Math.round(num('sides'));
+      if (!(n >= 3 && n <= 12)) throw new Error('sides must be 3 to 12');
+      g = new THREE.ConeGeometry(0.5, 1, n, 1);
+      g.rotateY(Math.PI / n); // one face toward -Y (the front)
+      g.rotateX(Math.PI / 2);
+      g = g.toNonIndexed();
+      g.computeVertexNormals(); // flat shading, so the faces stay faces
+      break;
+    }
+    case 'torus': {
+      const tube = num('tube');
+      const D = Math.min(sx, sy);
+      if (!(tube >= MIN_SIZE)) throw new Error(`tube width must be at least ${MIN_SIZE} mm`);
+      if (tube > (D - MIN_SIZE) / 2) throw new Error('tube is too wide: the hole would close. Make the torus bigger or the tube thinner');
+      g = new THREE.TorusGeometry(D / 2 - tube / 2, tube / 2, 24, SEGMENTS); // lies flat, axis Z
+      break;
+    }
+    default: throw new Error('unknown shape');
+  }
+  fitBox(g, sx, sy, sz);
+  const D2R = Math.PI / 180;
+  const rot = new THREE.Euler(opt('rx') * D2R, opt('ry') * D2R, opt('rz') * D2R, 'XYZ');
+  g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(rot));
+  g.translate(num('px'), num('py'), num('pz'));
+  return g;
+}
+
+// A new shape at the default size (20 mm each way; a torus is 20 mm across with a 5 mm tube).
+// cx, cy is where its centre goes, and its base rests at baseZ.
+export function newPrimitiveFeature(shape, id, name, cx = 0, cy = 0, baseZ = 0) {
+  const sz = shape === 'torus' ? 5 : 20;
+  const f = {
+    id, type: 'primitive', name, shape, op: 'add',
+    sx: '20', sy: '20', sz: String(sz), px: String(cx), py: String(cy), pz: String(baseZ + sz / 2), rx: '0', ry: '0', rz: '0',
+  };
+  if (shape === 'pyramid') f.sides = '4';
+  if (shape === 'torus') f.tube = '5';
+  return f;
+}
+// Fields a shape needs beyond the common ones. Used when the shape type is changed.
+export function ensureShapeFields(f) {
+  if (f.shape === 'pyramid' && !f.sides) f.sides = '4';
+  if (f.shape === 'torus' && !f.tube) f.tube = '5';
+}
+
 const evaluator = new Evaluator();
 evaluator.useGroups = false;
 
@@ -191,6 +267,10 @@ export function buildProject(project) {
     try {
       if (f.type === 'extrude') {
         const g = makeToolGeometry(f, scope);
+        tools[f.id] = { op: f.op, geoms: [g] };
+        result = applyOp(result, g, f.op);
+      } else if (f.type === 'primitive') {
+        const g = makePrimitiveGeometry(f, scope);
         tools[f.id] = { op: f.op, geoms: [g] };
         result = applyOp(result, g, f.op);
       } else if (f.type === 'pattern') {

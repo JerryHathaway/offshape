@@ -11,7 +11,8 @@
       "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
       "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
       "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.0/build/index.module.js",
-      "three-bvh-csg": "https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.16/build/index.module.js"
+      "three-bvh-csg": "https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.16/build/index.module.js",
+      "manifold-3d": "https://cdn.jsdelivr.net/npm/manifold-3d@4.0.0/manifold.js"
     }
   }
   </script>
@@ -30,7 +31,8 @@
         <option value="back">Plate flat, back down</option>
       </select>
     </label>
-    <button id="btn-stl" class="primary">Export STL</button>
+    <button id="btn-unit" title="Switch the display between millimetres and inches. The model and the STL stay in millimetres.">Units: mm</button>
+    <button id="btn-stl" class="primary" title="Always exported in millimetres">Export STL</button>
     <span class="sep"></span>
     <button id="btn-undo" title="Ctrl+Z">Undo</button>
     <button id="btn-redo" title="Ctrl+Y">Redo</button>
@@ -42,20 +44,32 @@
     <button data-view="fit">Fit</button>
   </header>
   <main>
-    <aside>
-      <section>
+    <aside data-tab="parametric">
+      <div class="tabs">
+        <button class="tab sel" data-tab="parametric" title="Variables, extrudes and patterns">Parametric</button>
+        <button class="tab" data-tab="primitives" title="Build from cubes, spheres, cylinders, cones, pyramids and tori">Primitives</button>
+      </div>
+      <section class="t-par">
         <h2>Part name</h2>
         <input id="project-name" type="text" spellcheck="false">
       </section>
-      <section>
+      <section class="t-par">
         <h2>Variables <button id="add-var">+ Add</button></h2>
         <div id="vars"></div>
       </section>
-      <section>
+      <section class="t-par">
         <h2>Features
           <span><button id="add-extrude">+ Extrude</button> <button id="add-pattern">+ Pattern</button></span>
         </h2>
         <ol id="features"></ol>
+      </section>
+      <section class="t-prim">
+        <h2>Add shape</h2>
+        <div id="palette"></div>
+      </section>
+      <section class="t-prim">
+        <h2>Shapes</h2>
+        <ol id="shapes"></ol>
       </section>
       <section>
         <h2>Parameters</h2>

@@ -10,9 +10,22 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = 'dist/offshape.html';
 
+// The export library (manifold-3d) and its wasm are embedded, so Export STL works offline.
+// app.js imports ./manifold-loader.js; the bundle uses manifold-loader.bundle.js instead.
+const useBundledLoader = {
+  name: 'bundled-manifold-loader',
+  setup(b) {
+    b.onResolve({ filter: /manifold-loader\.js$/ }, () => ({ path: join(here, 'manifold-loader.bundle.js') }));
+  },
+};
 const js = (await build({
   entryPoints: [join(here, 'app.js')],
   bundle: true, format: 'iife', minify: true, write: false, target: 'es2020',
+  plugins: [useBundledLoader],
+  loader: { '.wasm': 'binary' },
+  external: ['node:module', 'node:fs', 'node:path', 'node:url'], // only reached when running in Node
+  define: { 'import.meta.url': '"https://offshape.invalid/"' },
+  logLevel: 'error',
 })).outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 
 const css = readFileSync(join(here, 'style.css'), 'utf8');
