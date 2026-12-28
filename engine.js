@@ -308,6 +308,12 @@ export function buildProject(project) {
   return { geometry, bbox, volume: vol, tools, varErrors, featErrors, scope };
 }
 
+// What the app opens on, and what Clear workspace goes back to: one cone, point up, in the middle
+// of the grid with its base on the floor.
+export function startProject() {
+  return { name: 'Untitled', variables: [], features: [newPrimitiveFeature('cone', 'f1', 'Cone 1', 0, 0, 0)] };
+}
+
 export function defaultProject() {
   return {
     name: 'Mounting plate',

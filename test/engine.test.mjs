@@ -1,6 +1,6 @@
 // Run with: npm install && npm test
 import * as THREE from 'three';
-import { buildProject, defaultProject, evalExpr, computeVariables, chamferBoxGeometry, volume, hangerProject, newPrimitiveFeature } from '../engine.js';
+import { buildProject, defaultProject, evalExpr, computeVariables, chamferBoxGeometry, volume, hangerProject, startProject, newPrimitiveFeature } from '../engine.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) fails++; };
@@ -224,6 +224,24 @@ ok(evalExpr('a', { a: 7 }) === 7, 'plain variable unaffected');
   // a pattern can repeat a shape
   const pt = o(mk('cube', {}, [{ id: 'f9', type: 'pattern', name: 'Pat', target: 'p1', count: '3', dx: '30', dy: '0', dz: '0' }]));
   ok(rel(pt.volume, 24000) < 1e-3, 'pattern repeats a shape');
+}
+
+// Starting project: one cone, point up, centred, base on the floor
+{
+  const o = buildProject(startProject());
+  const bb = o.bbox;
+  const c = bb.getCenter(new THREE.Vector3());
+  ok(!Object.keys(o.featErrors).length && startProject().features.length === 1 && startProject().features[0].shape === 'cone', 'start project is one cone');
+  ok(near(bb.min.z, 0, 1e-6) && near(bb.max.z, 20, 1e-6) && near(c.x, 0, 1e-6) && near(c.y, 0, 1e-6), 'start cone is centred with its base on z = 0');
+  // point up: the cross-section near the top is much smaller than near the bottom
+  const pos = o.geometry.attributes.position;
+  let topSpan = 0, botSpan = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i), r = Math.hypot(pos.getX(i), pos.getY(i));
+    if (z > 19) topSpan = Math.max(topSpan, r);
+    if (z < 1) botSpan = Math.max(botSpan, r);
+  }
+  ok(topSpan < 1 && botSpan > 9, `start cone points up (radius ${topSpan.toFixed(2)} at the top, ${botSpan.toFixed(2)} at the base)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');

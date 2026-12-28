@@ -2,7 +2,7 @@
 
 A very small parametric CAD program that runs in the browser. No backend. The built app is one HTML file that opens by double-click, with no server and no internet.
 
-It ships with one example part, a wall bracket for Lego Speed Champions cars, that is also the starting model.
+It opens on the Primitives tab with one cone, point up, in the middle of the grid. It also ships with an example part, a wall bracket for Lego Speed Champions cars (see below), that you load with Open.
 
 ## What it does
 - **Variables:** named values and expressions (`plate_w/2 - hole_inset`). Plain numbers get a slider; formulas stay typed. Change one and the whole part rebuilds.
@@ -19,6 +19,7 @@ It ships with one example part, a wall bracket for Lego Speed Champions cars, th
 - **Feature tree:** select, reorder, suppress or delete features. The selected feature shows as a wireframe ghost.
 - **Undo / redo** (Ctrl+Z, Ctrl+Y), autosave in the browser, Save / Open as `.offshape.json`.
 - **Print orientation** menu: rotates the preview and the exported STL so the part rests on the bed.
+- **Clear workspace** (the large button, top right): goes back to the starting state, one cone on the Primitives tab in the "As designed" view. It asks first, and Undo brings your work back.
 - **Units button** (top bar): switches the display between millimetres and inches. It changes only what you see and how plain numbers are read, and it is remembered in the browser. The saved project and the STL stay in millimetres.
   - Plain numbers in a box are read in the current unit. In a formula, numbers are millimetres unless you write a suffix, such as `plate_w - 0.25in` or `6mm`, so `2*x` keeps its meaning in both modes.
   - Every variable is treated as a length, so a unitless variable (such as a count) will also show in inches.
@@ -64,7 +65,7 @@ The same code runs from the command line:
 The three orientations are `as` (as designed), `side` (X end up) and `back` (back face down).
 
 ## Example part: Speed Champions wall bracket
-`examples/speed-champions-hanger.offshape.json` (also the app's default). It is a wall plate with two arch-shaped cradles that hold one axle's tyres, a centre screw hole with a counterbore, and chamfers everywhere except the wall-side face.
+`examples/speed-champions-hanger.offshape.json` (load it with **Open**). It is a wall plate with two arch-shaped cradles that hold one axle's tyres, a centre screw hole with a counterbore, and chamfers everywhere except the wall-side face.
 
 **These dimensions are not verified against a real car.**
 - Sourced: tyre diameter 24 mm and width 12 mm (LEGO part 18977 on 8-stud-wide cars).

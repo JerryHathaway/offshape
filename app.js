@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { buildProject, hangerProject, PLANES, PRIMITIVES, PRIMITIVE_LABELS, MIN_SIZE, newPrimitiveFeature, ensureShapeFields, evalExpr } from './engine.js';
+import { buildProject, startProject, PLANES, PRIMITIVES, PRIMITIVE_LABELS, MIN_SIZE, newPrimitiveFeature, ensureShapeFields, evalExpr } from './engine.js';
 import { buildManifold, manifoldBox, manifoldToSTL, orientMatrix } from './watertight.js';
 import { loadManifold } from './manifold-loader.js';
 
 const $ = (id) => document.getElementById(id);
-const STORE = 'offshape.project.v2'; // v2: the hanger is the default part
+const STORE = 'offshape.project.v3'; // v3: the cone is the starting part
 
 // ---------- state ----------
-let project = loadStored() || hangerProject();
+let project = loadStored() || startProject();
 let selectedId = project.features[0]?.id || null;
 let history = [JSON.stringify(project)];
 let hi = 0;
@@ -130,9 +130,9 @@ resize();
 
 // ---------- print orientation ----------
 // Rotates the preview and the STL so the part rests on the bed (z = 0), centred on x/y.
-const ORIENT_KEY = 'offshape.orient';
-let orientation = localStorage.getItem(ORIENT_KEY) || 'side';
-if (!['as', 'side', 'back'].includes(orientation)) orientation = 'side';
+const ORIENT_KEY = 'offshape.orient.v2'; // v2: starts "As designed", so the cone points up
+let orientation = localStorage.getItem(ORIENT_KEY) || 'as';
+if (!['as', 'side', 'back'].includes(orientation)) orientation = 'as';
 $('orient').value = orientation;
 
 function applyOrientation() {
@@ -486,7 +486,7 @@ function renderParams() {
 const TAB_KEY = 'offshape.tab';
 const SCALE_KEY = 'offshape.sliderscale';
 const SNAP_KEY = 'offshape.snap15';
-let tab = localStorage.getItem(TAB_KEY) === 'primitives' ? 'primitives' : 'parametric';
+let tab = localStorage.getItem(TAB_KEY) === 'parametric' ? 'parametric' : 'primitives'; // starts on Primitives
 let sliderScale = [0.1, 1, 10].includes(+localStorage.getItem(SCALE_KEY)) ? +localStorage.getItem(SCALE_KEY) : 1;
 let snap15 = localStorage.getItem(SNAP_KEY) !== '0';
 const saveUi = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) { /* ignore */ } };
@@ -752,6 +752,18 @@ $('btn-new').onclick = () => {
   project = { name: 'Untitled', variables: [], features: [] };
   selectedId = null; firstFit = true;
   renderAll(); commit();
+};
+// Clear workspace: back to the starting state (one cone, Primitives tab, As designed view).
+$('btn-clear').onclick = () => {
+  if (!confirm('Clear the workspace? This goes back to the starting cone. Undo brings your work back.')) return;
+  pushHistory(); // so Undo can return to what was here
+  project = startProject();
+  selectedId = project.features[0].id;
+  firstFit = true;
+  orientation = 'as';
+  $('orient').value = 'as';
+  try { localStorage.setItem(ORIENT_KEY, 'as'); } catch (err) { /* ignore */ }
+  renderAll(); setTab('primitives'); commit();
 };
 $('btn-undo').onclick = undo;
 $('btn-redo').onclick = redo;
