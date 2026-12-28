@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offshape v1.0</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+      "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.0/build/index.module.js",
+      "three-bvh-csg": "https://cdn.jsdelivr.net/npm/three-bvh-csg@0.0.16/build/index.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="brand">Offshape v1.0</div>
+    <button id="btn-new">New</button>
+    <button id="btn-open">Open</button>
+    <input type="file" id="file-open" accept=".json,application/json" hidden>
+    <button id="btn-save">Save</button>
+    <label class="orient" title="Rotates the preview and the exported STL so the part rests on the bed">Print orientation
+      <select id="orient">
+        <option value="as">As designed</option>
+        <option value="side">On its side (X end up)</option>
+        <option value="back">Plate flat, back down</option>
+      </select>
+    </label>
+    <button id="btn-stl" class="primary">Export STL</button>
+    <span class="sep"></span>
+    <button id="btn-undo" title="Ctrl+Z">Undo</button>
+    <button id="btn-redo" title="Ctrl+Y">Redo</button>
+    <span class="sep"></span>
+    <button data-view="iso">Iso</button>
+    <button data-view="top">Top</button>
+    <button data-view="front">Front</button>
+    <button data-view="right">Right</button>
+    <button data-view="fit">Fit</button>
+  </header>
+  <main>
+    <aside>
+      <section>
+        <h2>Part name</h2>
+        <input id="project-name" type="text" spellcheck="false">
+      </section>
+      <section>
+        <h2>Variables <button id="add-var">+ Add</button></h2>
+        <div id="vars"></div>
+      </section>
+      <section>
+        <h2>Features
+          <span><button id="add-extrude">+ Extrude</button> <button id="add-pattern">+ Pattern</button></span>
+        </h2>
+        <ol id="features"></ol>
+      </section>
+      <section>
+        <h2>Parameters</h2>
+        <div id="params"></div>
+      </section>
+    </aside>
+    <div id="viewport"></div>
+  </main>
+  <footer id="status"></footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

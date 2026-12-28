@@ -1,0 +1,20 @@
+{
+  "name": "offshape",
+  "version": "1.0.0",
+  "description": "A very small parametric CAD web app: variables, extrude add/cut, patterns, STL export.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python -m http.server 8000",
+    "build": "node build.mjs",
+    "test": "node test/engine.test.mjs",
+    "print-export": "node print-export.mjs hanger print as side back"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "manifold-3d": "4.0.0",
+    "three": "0.160.0",
+    "three-bvh-csg": "0.0.16",
+    "three-mesh-bvh": "0.7.0"
+  }
+}
