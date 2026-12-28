@@ -1,5 +1,6 @@
 // Run with: npm install && npm test
-import { buildProject, defaultProject, evalExpr, chamferBoxGeometry, volume, hangerProject } from '../engine.js';
+import * as THREE from 'three';
+import { buildProject, defaultProject, evalExpr, computeVariables, chamferBoxGeometry, volume, hangerProject, newPrimitiveFeature } from '../engine.js';
 
 let fails = 0;
 const ok = (cond, msg) => { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) fails++; };
@@ -146,6 +147,83 @@ ok(near(buildProject(p6).volume, 1000 + prism(6, 10)), 'stacked add features uni
   }
   const s = o.scope, full = (o.bbox.max.x - o.bbox.min.x) * s.plate_h - Math.PI * (s.hole_d / 2) ** 2;
   ok(Math.abs(area - full) < 1.5, `hanger back face area ${area.toFixed(1)} mm2 = full rectangle minus hole ${full.toFixed(1)}`);
+}
+
+// Unit suffixes in expressions (the engine stays in mm)
+ok(near(evalExpr('1in', {}), 25.4, 1e-9), '1in = 25.4 mm');
+ok(near(evalExpr('0.25in', {}), 6.35, 1e-9), '0.25in = 6.35 mm');
+ok(near(evalExpr('.5 in + 2mm', {}), 14.7, 1e-9), '.5 in + 2mm = 14.7 mm');
+ok(near(evalExpr('2*a + 1in', { a: 3 }), 31.4, 1e-9), 'suffix inside a formula');
+ok(evalExpr('a', { a: 7 }) === 7, 'plain variable unaffected');
+{
+  let threw = false;
+  try { evalExpr('1inch', {}); } catch { threw = true; }
+  ok(threw, 'rejects 1inch (not a unit)');
+  const r = computeVariables([{ name: 'in', expr: '1' }, { name: 'mm', expr: '1' }, { name: 'w', expr: '2in' }]);
+  ok(!!r.errors[0] && !!r.errors[1] && near(r.scope.w, 50.8, 1e-9), 'in and mm are reserved names; 2in = 50.8');
+}
+// A project that uses a suffix builds the same solid as the mm version
+{
+  const pm = defaultProject(), pi = defaultProject();
+  pm.variables.find((v) => v.name === 'plate_w').expr = '50.8';
+  pi.variables.find((v) => v.name === 'plate_w').expr = '2in';
+  ok(near(buildProject(pi).volume, buildProject(pm).volume, 1e-6), '2in builds the same part as 50.8');
+}
+
+// Primitive shapes
+{
+  const mk = (shape, extra = {}, more = []) => ({
+    name: 't', variables: [],
+    features: [{ ...newPrimitiveFeature(shape, 'p1', 'P1', 0, 0, 0), ...extra }, ...more],
+  });
+  const rel = (a, b) => Math.abs(a - b) / b;
+  const o = (p) => buildProject(p);
+  const V = Math.PI;
+  const cases = [
+    ['cube', 8000, 1e-6],
+    ['sphere', (4 / 3) * V * 1000, 0.01],
+    ['cylinder', V * 100 * 20, 0.005],
+    ['cone', (V * 100 * 20) / 3, 0.005],
+    ['pyramid', (400 * 20) / 3, 1e-6],
+    ['torus', 2 * V * V * 7.5 * 2.5 * 2.5, 0.02],
+  ];
+  for (const [shape, want, tol] of cases) {
+    const r = o(mk(shape));
+    const bb = r.bbox;
+    ok(!Object.keys(r.featErrors).length, shape + ' builds');
+    ok(rel(r.volume, want) < tol, `${shape} volume ${r.volume.toFixed(1)} vs ${want.toFixed(1)}`);
+    const sz = bb.getSize(new THREE.Vector3());
+    const wantZ = shape === 'torus' ? 5 : 20;
+    ok(near(sz.x, 20, 1e-3) && near(sz.y, 20, 1e-3) && near(sz.z, wantZ, 1e-3), shape + ` bounding box ${sz.x.toFixed(2)} x ${sz.y.toFixed(2)} x ${sz.z.toFixed(2)}`);
+  }
+  // sizes are independent: a 30 x 10 x 5 sphere is a spheroid
+  const sp = o(mk('sphere', { sx: '30', sy: '10', sz: '5' }));
+  ok(rel(sp.volume, (4 / 3) * V * 15 * 5 * 2.5) < 0.01, 'sphere scaled unevenly is a spheroid');
+  // rotation: a 20 x 10 x 5 cube turned 90 deg about Z swaps X and Y
+  const rt = o(mk('cube', { sx: '20', sy: '10', sz: '5', rz: '90' })).bbox.getSize(new THREE.Vector3());
+  ok(near(rt.x, 10, 1e-3) && near(rt.y, 20, 1e-3) && near(rt.z, 5, 1e-3), 'rotate Z 90 swaps X and Y');
+  // position puts the centre where asked
+  const ps = o(mk('cube', { px: '5', py: '-3', pz: '7' })).bbox.getCenter(new THREE.Vector3());
+  ok(near(ps.x, 5, 1e-3) && near(ps.y, -3, 1e-3) && near(ps.z, 7, 1e-3), 'position is the centre');
+  // pyramid sides slider, torus tube width
+  ok(!Object.keys(o(mk('pyramid', { sides: '3' })).featErrors).length, 'triangle pyramid builds');
+  ok(!Object.keys(o(mk('pyramid', { sides: '12' })).featErrors).length, '12-sided pyramid builds');
+  ok(!!o(mk('pyramid', { sides: '2' })).featErrors.p1, 'pyramid with 2 sides is an error');
+  ok(!!o(mk('torus', { tube: '10' })).featErrors.p1 && !o(mk('torus', { tube: '9' })).featErrors.p1, 'torus tube that closes the hole is an error; 9 mm is allowed');
+  ok(!!o(mk('cube', { sx: '0.3' })).featErrors.p1, 'size under the minimum is an error');
+  // add and cut: a sphere cut out of a cube
+  const cut = o(mk('cube', {}, [{ ...newPrimitiveFeature('sphere', 'p2', 'P2', 0, 0, 5), sx: '10', sy: '10', sz: '10', pz: '10', op: 'cut' }]));
+  const sphereV = o(mk('sphere', { sx: '10', sy: '10', sz: '10' })).volume;
+  ok(!Object.keys(cut.featErrors).length && rel(cut.volume, 8000 - sphereV) < 1e-3, `cube minus sphere ${cut.volume.toFixed(1)} vs ${(8000 - sphereV).toFixed(1)}`);
+  // two overlapping adds union
+  const un = o(mk('cube', {}, [{ ...newPrimitiveFeature('cube', 'p2', 'P2', 10, 0, 0) }]));
+  ok(rel(un.volume, 12000) < 1e-3, 'two overlapping cubes union to 12000');
+  // formulas and variables work in shape fields
+  const fv = o({ name: 't', variables: [{ name: 'k', expr: '12' }], features: [{ ...newPrimitiveFeature('cube', 'p1', 'P1'), sx: 'k', sy: '2*k', sz: '1in' }] });
+  ok(rel(fv.volume, 12 * 24 * 25.4) < 1e-6, 'shape sizes accept variables and unit suffixes');
+  // a pattern can repeat a shape
+  const pt = o(mk('cube', {}, [{ id: 'f9', type: 'pattern', name: 'Pat', target: 'p1', count: '3', dx: '30', dy: '0', dz: '0' }]));
+  ok(rel(pt.volume, 24000) < 1e-3, 'pattern repeats a shape');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
